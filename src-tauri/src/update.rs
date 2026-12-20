@@ -1,39 +1,73 @@
-//! Manual updates for the portable Windows release. GitHub CLI handles all
-//! authentication for the private repository. We never read its access token.
+//! Manual, anonymous updates from the public Windows releases.
 use ring::signature::{UnparsedPublicKey, ED25519};
 use semver::Version;
+use serde::Deserialize;
 use std::fs;
-use std::os::windows::process::CommandExt;
-use std::path::Path;
-use std::process::{Command, Stdio};
 use std::sync::Mutex;
+use std::time::Duration;
+use ureq::{
+    tls::{RootCerts, TlsConfig, TlsProvider},
+    Agent,
+};
 
-const REPO: &str = "github.com/gwaldron/keymaster";
+const LATEST: &str = "https://api.github.com/repos/gwaldron/keymaster/releases/latest";
+const DOWNLOAD: &str = "https://github.com/gwaldron/keymaster/releases/download";
 const PUBLIC_KEY: &str = include_str!("../update.pub");
-const CREATE_NO_WINDOW: u32 = 0x08000000;
 static BUSY: Mutex<()> = Mutex::new(());
 
-fn github(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let result = Command::new("gh.exe")
-        .current_dir(dir)
-        .creation_flags(CREATE_NO_WINDOW)
-        .env("GH_PROMPT_DISABLED", "1")
-        .env("GH_NO_UPDATE_NOTIFIER", "1")
-        .args(["release"])
-        .args(args)
-        .args(["--repo", REPO])
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|_| "Install GitHub CLI and run gh auth login to access private releases.")?;
-    if !result.status.success() {
-        let detail = String::from_utf8_lossy(&result.stderr);
-        return Err(if detail.contains("release not found") {
-            "No release found. Check your GitHub access or try again after the first build."
-        } else {
-            "Could not reach the private release. Check your connection and run gh auth login with an account that can read gwaldron/keymaster."
-        }.into());
+fn client() -> Agent {
+    Agent::config_builder()
+        .https_only(true)
+        .user_agent("Keymaster-Windows-Updater")
+        .timeout_global(Some(Duration::from_secs(90)))
+        .timeout_connect(Some(Duration::from_secs(12)))
+        .tls_config(
+            TlsConfig::builder()
+                .provider(TlsProvider::NativeTls)
+                .root_certs(RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .into()
+}
+
+fn fetch(agent: &Agent, url: &str, limit: u64) -> Result<Vec<u8>, String> {
+    let mut response = agent.get(url).call().map_err(|error| match error {
+        ureq::Error::StatusCode(404) => "The public Keymaster release is unavailable.",
+        ureq::Error::StatusCode(403 | 429) => "GitHub is limiting update checks. Try again later.",
+        _ => "Could not reach GitHub. Check your internet connection and try again.",
+    })?;
+    if !response.status().is_success() {
+        return Err("GitHub did not return the requested file.".into());
     }
-    Ok(String::from_utf8_lossy(&result.stdout).trim().to_owned())
+    response
+        .body_mut()
+        .with_config()
+        .limit(limit)
+        .read_to_vec()
+        .map_err(|_| "Could not finish the update download. Please try again.".into())
+}
+
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+}
+
+fn release_tag(metadata: &[u8]) -> Result<String, String> {
+    let release: Release =
+        serde_json::from_slice(metadata).map_err(|_| "Invalid GitHub release information.")?;
+    for file in ["keymaster.exe", "keymaster.exe.sig"] {
+        if !release.assets.iter().any(|a| a.name == file) {
+            return Err("The Windows release is incomplete. Try again later.".into());
+        }
+    }
+    Ok(release.tag_name)
 }
 
 fn version(tag: &str) -> Result<Version, String> {
@@ -57,11 +91,8 @@ fn run(current: Version, requested: Option<String>) -> Result<Option<String>, St
     let _guard = BUSY
         .try_lock()
         .map_err(|_| "An update is already running.")?;
-    let dir = tempfile::tempdir().map_err(|_| "Could not create an update folder.")?;
-    let tag = github(
-        dir.path(),
-        &["view", "--json", "tagName", "--jq", ".tagName"],
-    )?;
+    let agent = client();
+    let tag = release_tag(&fetch(&agent, LATEST, 1024 * 1024)?)?;
     if version(&tag)? <= current {
         return Ok(None);
     }
@@ -71,23 +102,16 @@ fn run(current: Version, requested: Option<String>) -> Result<Option<String>, St
     if requested != tag {
         return Err("The latest version changed. Check again before installing.".into());
     }
-    github(
-        dir.path(),
-        &[
-            "download",
-            &tag,
-            "--pattern",
-            "keymaster.exe",
-            "--pattern",
-            "keymaster.exe.sig",
-        ],
-    )?;
-    let exe = dir.path().join("keymaster.exe");
-    let binary = fs::read(&exe).map_err(|_| "The release is missing keymaster.exe.")?;
-    let signature = fs::read(dir.path().join("keymaster.exe.sig"))
-        .map_err(|_| "The release is missing its signature.")?;
+    // Use only the validated tag and known asset names, never URLs from metadata.
+    let url = format!("{DOWNLOAD}/{tag}/keymaster.exe");
+    let signature = fetch(&agent, &format!("{url}.sig"), 64)?;
+    let binary = fetch(&agent, &url, 128 * 1024 * 1024)?;
     let key = hex::decode(PUBLIC_KEY.trim()).map_err(|_| "Missing update verification key.")?;
     verify(&key, &tag, &binary, &signature)?;
+
+    let dir = tempfile::tempdir().map_err(|_| "Could not create an update folder.")?;
+    let exe = dir.path().join("keymaster.exe");
+    fs::write(&exe, binary).map_err(|_| "Could not save the update. Check free disk space.")?;
 
     // Keep a recovery copy until the replacement is in place.
     let original = std::env::current_exe().map_err(|_| "Could not locate Keymaster.")?;
@@ -134,6 +158,16 @@ pub async fn update(
 mod tests {
     use super::*;
     use ring::signature::{Ed25519KeyPair, KeyPair};
+
+    #[test]
+    fn requires_both_release_assets() {
+        let complete = br#"{"tag_name":"v0.1.2","assets":[{"name":"keymaster.exe"},{"name":"keymaster.exe.sig"}]}"#;
+        assert_eq!(release_tag(complete).unwrap(), "v0.1.2");
+        assert!(
+            release_tag(br#"{"tag_name":"v0.1.2","assets":[{"name":"keymaster.exe"}]}"#).is_err()
+        );
+        assert!(release_tag(b"invalid").is_err());
+    }
 
     #[test]
     fn stable_release_version_order() {

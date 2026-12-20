@@ -36,6 +36,7 @@ jobs:
             target/release/build
             target/release/.fingerprint
           key: keymaster-win-x64-${{ hashFiles('Cargo.lock') }}
+          restore-keys: keymaster-win-x64-
       - name: Install dependencies
         run: npm ci
       - name: Test the lesson engine and UI

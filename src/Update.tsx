@@ -8,7 +8,7 @@ export function Update({ installing, setInstalling }: Props) {
   const [version, setVersion] = useState('')
   const [available, setAvailable] = useState<string>()
   const [checking, setChecking] = useState(false)
-  const [status, setStatus] = useState('Checks private GitHub releases only when you ask.')
+  const [status, setStatus] = useState('Checks GitHub only when you ask. No sign-in required.')
   useEffect(() => {
     invoke<string>('app_version')
       .then(setVersion)
