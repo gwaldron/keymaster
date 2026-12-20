@@ -13,3 +13,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 keymaster-engine = {path = "../engine"}
 windows = { version = "0.62", features = ["Win32_System_Com", "Win32_Media_Speech", "Win32_Media_Audio"] }
+ring = "0.17"
+semver = "1"
+tempfile = "3"
+self-replace = "1.5.1"
+hex = "0.4"

@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod update;
+
 use keymaster_engine::{decode, Event};
 use midir::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use std::sync::{mpsc, Mutex};
@@ -131,7 +133,14 @@ fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(Piano::default()))
         .manage(tx)
-        .invoke_handler(tauri::generate_handler![devices, connect, play, speak])
+        .invoke_handler(tauri::generate_handler![
+            devices,
+            connect,
+            play,
+            speak,
+            update::app_version,
+            update::update
+        ])
         .run(tauri::generate_context!())
         .expect("Unable to start Keymaster");
 }

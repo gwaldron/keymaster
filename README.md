@@ -2,9 +2,17 @@
 
 A Windows piano tutor for beginning sight-readers. The four short arrangements, coaching cues, speech and practice history work locally. No account, microphone, API key or AI service is required.
 
+## Get the Windows app
+
+Sign in to GitHub with access to this private repository. Download [keymaster.exe](https://github.com/gwaldron/keymaster/releases/latest/download/keymaster.exe) from the [latest Windows release](https://github.com/gwaldron/keymaster/releases/latest) to a writable folder on your laptop and run it. The portable x64 app uses Windows WebView2. You only need the executable to play.
+
+For in-app updates, install [GitHub CLI](https://cli.github.com/) once on the laptop, run `gh auth login` for GitHub.com and reopen Keymaster. Choose **Settings → Update to latest**. If a newer version is available, choose **Install and restart**. The app checks only when asked and uses GitHub CLI for private access. You can also quit the app and replace the executable manually from Releases. The original build without the update button needs this one-time manual download.
+
+Pushes to `main` trigger [Windows release](https://github.com/gwaldron/keymaster/actions/workflows/windows.yml). The workflow tests and builds the app and publishes a portable executable and its detached signature under `v0.1.<run number>`. The in-app updater verifies the release tag and executable together with the public key in `src-tauri/update.pub`. The private key lives in the repository's `KEYMASTER_SIGNING_KEY` Actions secret. Replacing that key requires distributing a fresh trusted build manually. This signature is independent of Windows Authenticode.
+
 ## First lesson
 
-1. Open `target\release\keymaster.exe` after building, or run the development app below.
+1. Open the downloaded `keymaster.exe` or run a local build.
 2. Choose **Reading guide** for a quick introduction to middle C, the two staves, fingering and note lengths. The speaker beside a tip reads it aloud.
 3. Press **Listen** to hear the selected hand at the current tempo. Start with the right hand. The first four notes of *Ode to Joy* are E E F G. Play them on the piano, click the keys, or type **D D F G**.
 4. The score waits for the right pitches. Select a measure to practice it separately. Select it again or dismiss its measure badge to return to the full excerpt.

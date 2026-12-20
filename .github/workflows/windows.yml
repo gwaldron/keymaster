@@ -1,0 +1,62 @@
+name: Windows release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Set up Rust
+        run: rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+          key: keymaster-win-x64-${{ hashFiles('Cargo.lock') }}
+      - name: Install dependencies
+        run: npm ci
+      - name: Test the lesson engine and UI
+        run: npm test
+      - name: Build portable app
+        run: |
+          $version = "0.1.$env:GITHUB_RUN_NUMBER"
+          "TAG=v$version" >> $env:GITHUB_ENV
+          @{ version = $version } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM version.json
+          npm run desktop -- --config "$PWD/version.json" -- --locked
+      - name: Test native code
+        run: cargo test --release --workspace --locked
+      - name: Sign the Windows update
+        env:
+          KEYMASTER_SIGNING_KEY: ${{ secrets.KEYMASTER_SIGNING_KEY }}
+        run: node scripts/sign-release.mjs $env:TAG target/release/keymaster.exe
+      - name: Publish the tested build to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $head = gh api "repos/$env:GITHUB_REPOSITORY/commits/main" --jq .sha
+          if ($LASTEXITCODE) { throw 'Cannot check main' }
+          if ($head -ne $env:GITHUB_SHA) { Write-Host 'A newer push superseded this build.'; exit 0 }
+          gh release create $env:TAG target/release/keymaster.exe target/release/keymaster.exe.sig --target $env:GITHUB_SHA --latest --title "Keymaster $env:TAG for Windows" --notes "Download keymaster.exe to a writable folder and run it. The app uses the signature file for in-app updates. See the README for setup."

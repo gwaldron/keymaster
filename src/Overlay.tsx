@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Update } from './Update'
 import { ChevronRight, CircleCheck, Music2, RefreshCw, Volume2, X } from 'lucide-react'
 import { handName, hands, songs } from './lesson'
 import { desktop } from './sound'
@@ -188,12 +189,13 @@ function Results({ p }: { p: Practice }) {
   )
 }
 export function Overlay({ p }: { p: Practice }) {
+  const [installing, setInstalling] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     dialog.current?.showModal()
   }, [])
   const close = () => {
-    if (!p.connecting) p.open(null)
+    if (!p.connecting && !installing) p.open(null)
   }
   return (
     <dialog
@@ -210,11 +212,14 @@ export function Overlay({ p }: { p: Practice }) {
       <article>
         <div className="row heading">
           <h2 id="panel-title">{p.panel === 'Results' ? 'Phrase complete' : p.panel}</h2>
-          <button aria-label="Close" className="square" onClick={close}>
+          <button aria-label="Close" className="square" disabled={installing} onClick={close}>
             <X size={21} />
           </button>
         </div>
         {p.panel === 'Settings' && <Settings p={p} />}
+        {p.panel === 'Settings' && desktop && (
+          <Update installing={installing} setInstalling={setInstalling} />
+        )}
         {p.panel === 'Connect piano' && <Midi p={p} />}
         {p.panel === 'Reading guide' && <Guide p={p} />}
         {p.panel === 'Results' && <Results p={p} />}
