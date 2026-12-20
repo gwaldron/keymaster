@@ -1,0 +1,6 @@
+[workspace]
+members = ["engine","src-tauri"]
+resolver = "2"
+
+[profile.dev]
+debug = 0

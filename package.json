@@ -1,0 +1,47 @@
+{
+  "name": "keymaster",
+  "version": "0.1.0",
+  "description": "Offline piano lessons for Windows",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite --port 1420 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "tauri": "tauri",
+    "desktop": "tauri build --no-bundle",
+    "preview:desktop": "tauri build --debug --no-bundle"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gwaldron/keymaster.git"
+  },
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/gwaldron/keymaster/issues"
+  },
+  "homepage": "https://github.com/gwaldron/keymaster#readme",
+  "private": true,
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/source-serif-4": "^5.3.2",
+    "@fontsource/bravura": "^5.3.1",
+    "@tauri-apps/api": "^2.13.0",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
